@@ -1,0 +1,26 @@
+prompt.txt
+
+# RAG system — auto-generated / secret
+rag/global_corpus/
+rag/chroma_db/
+rag/.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Misc
+.DS_Store
+Thumbs.db
+*.log

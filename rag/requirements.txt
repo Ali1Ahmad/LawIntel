@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+pdfplumber
+sentence-transformers
+chromadb
+pymongo
+python-dotenv
+pydantic>=2.0
+requests
+torch

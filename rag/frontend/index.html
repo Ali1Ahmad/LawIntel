@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>RAG Assistant — Ask Your Documents</title>
+<meta name="description" content="A RAG-powered document Q&A assistant with citations, backed by Groq LLM and ChromaDB."/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg-main: #0d1117;
+    --bg-app: #0f1117;
+    --bg-sidebar: #161b22;
+    --bg-bubble-user: #1f6feb;
+    --bg-bubble-ai: #21262d;
+    --bg-card: #161b22;
+    --border: #30363d;
+    --accent: #388bfd;
+    --accent-hover: #58a6ff;
+    --text-primary: #e6edf3;
+    --text-muted: #8b949e;
+    --text-faint: #484f58;
+    --green: #3fb950;
+    --yellow: #d29922;
+    --red: #f85149;
+    --radius-bubble: 18px;
+    --radius-card: 10px;
+    --radius-input: 10px;
+    --sidebar-w: 260px;
+    --header-h: 64px;
+    --input-h: 80px;
+    --transition: all 0.2s ease;
+  }
+
+  html, body { height: 100%; font-family: 'Inter', sans-serif; background: var(--bg-app); color: var(--text-primary); overflow: hidden; }
+
+  /* ── Layout ── */
+  .app { display: flex; height: 100vh; }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    width: var(--sidebar-w);
+    min-width: var(--sidebar-w);
+    height: 100vh;
+    background: var(--bg-sidebar);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 24px 16px;
+    gap: 28px;
+    overflow-y: auto;
+  }
+
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo-icon { width: 38px; height: 38px; flex-shrink: 0; }
+  .logo-text h1 { font-size: 1rem; font-weight: 700; color: var(--text-primary); line-height: 1.2; }
+  .logo-text p { font-size: 0.72rem; color: var(--text-muted); margin-top: 2px; }
+
+  .sidebar-section { display: flex; flex-direction: column; gap: 10px; }
+  .sidebar-label {
+    font-size: 0.7rem; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--text-faint); padding-bottom: 4px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .btn-sync {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 10px 14px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--bg-bubble-ai);
+    color: var(--text-primary); font-family: inherit; font-size: 0.875rem; font-weight: 500;
+    cursor: pointer; transition: var(--transition); width: 100%;
+  }
+  .btn-sync:hover { border-color: var(--accent); color: var(--accent-hover); }
+  .btn-sync:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .sync-status { font-size: 0.78rem; color: var(--text-muted); line-height: 1.5; min-height: 20px; }
+  .sync-status.ok { color: var(--green); }
+  .sync-status.err { color: var(--red); }
+
+  .about-text { font-size: 0.8rem; color: var(--text-muted); line-height: 1.6; }
+
+  /* Spinner */
+  .spinner {
+    width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.2);
+    border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; display: inline-block;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Main chat ── */
+  .chat-main { flex: 1; display: flex; flex-direction: column; height: 100vh; min-width: 0; }
+
+  .chat-header {
+    height: var(--header-h); min-height: var(--header-h);
+    background: var(--bg-main); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; padding: 0 24px; gap: 14px;
+  }
+  .chat-header-icon { color: var(--accent); }
+  .chat-header h2 { font-size: 1rem; font-weight: 600; }
+  .chat-header p { font-size: 0.78rem; color: var(--text-muted); margin-top: 1px; }
+
+  .messages {
+    flex: 1; overflow-y: auto; padding: 24px 20px;
+    display: flex; flex-direction: column; gap: 20px;
+    scroll-behavior: smooth;
+  }
+  .messages::-webkit-scrollbar { width: 6px; }
+  .messages::-webkit-scrollbar-track { background: transparent; }
+  .messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  /* ── Welcome ── */
+  .welcome {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    padding: 40px 20px; gap: 16px;
+  }
+  .welcome-icon { color: var(--accent); opacity: 0.7; }
+  .welcome h2 { font-size: 1.4rem; font-weight: 600; }
+  .welcome p { font-size: 0.9rem; color: var(--text-muted); max-width: 420px; line-height: 1.6; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px; }
+  .chip {
+    padding: 8px 14px; border-radius: 20px; border: 1px solid var(--border);
+    background: var(--bg-bubble-ai); color: var(--text-primary);
+    font-size: 0.82rem; font-family: inherit; cursor: pointer; transition: var(--transition);
+  }
+  .chip:hover { border-color: var(--accent); color: var(--accent-hover); }
+
+  /* ── Message bubbles ── */
+  .msg-row { display: flex; align-items: flex-start; gap: 10px; }
+  .msg-row.user { flex-direction: row-reverse; }
+
+  .avatar {
+    width: 32px; height: 32px; border-radius: 50%; background: var(--accent);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.7rem; font-weight: 700; flex-shrink: 0; color: #fff;
+    letter-spacing: 0.03em;
+  }
+  .avatar.user-av { background: var(--bg-bubble-user); }
+
+  .bubble-wrap { display: flex; flex-direction: column; gap: 6px; max-width: 85%; }
+  .msg-row.user .bubble-wrap { max-width: 70%; align-items: flex-end; }
+
+  .bubble {
+    padding: 12px 16px; border-radius: var(--radius-bubble);
+    font-size: 0.9rem; line-height: 1.65; white-space: pre-wrap; word-break: break-word;
+  }
+  .bubble.user { background: var(--bg-bubble-user); color: #fff; border-bottom-right-radius: 4px; }
+  .bubble.ai { background: var(--bg-bubble-ai); color: var(--text-primary); border-bottom-left-radius: 4px; }
+  .bubble.error { background: rgba(248,81,73,0.12); border: 1px solid var(--red); color: var(--red); }
+
+  .bubble-header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .bubble-label { font-size: 0.72rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; }
+
+  .badge {
+    font-size: 0.68rem; font-weight: 600; padding: 2px 8px; border-radius: 20px;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  .badge.high { background: rgba(63,185,80,0.15); color: var(--green); }
+  .badge.low { background: rgba(210,153,34,0.15); color: var(--yellow); }
+
+  /* ── Citations ── */
+  .citations { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+  .citations-label { font-size: 0.72rem; color: var(--text-muted); font-weight: 500; }
+  .citation-card {
+    background: var(--bg-card); border-radius: var(--radius-card);
+    border-left: 3px solid var(--accent); padding: 10px 14px;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .citation-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .citation-source { font-size: 0.8rem; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 5px; }
+  .citation-page { font-size: 0.72rem; color: var(--accent); background: rgba(56,139,253,0.1); padding: 2px 7px; border-radius: 10px; white-space: nowrap; }
+  .citation-quote { font-size: 0.78rem; color: var(--text-muted); font-style: italic; line-height: 1.5; }
+
+  /* ── Typing indicator ── */
+  .typing-dots { display: flex; gap: 5px; align-items: center; padding: 14px 18px; }
+  .typing-dots span {
+    width: 7px; height: 7px; background: var(--text-muted); border-radius: 50%;
+    animation: bounce 1.2s ease-in-out infinite;
+  }
+  .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+  .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes bounce { 0%,60%,100% { transform: translateY(0); } 30% { transform: translateY(-7px); } }
+
+  /* ── Input bar ── */
+  .input-bar {
+    border-top: 1px solid var(--border); background: var(--bg-main);
+    padding: 14px 20px; display: flex; align-items: flex-end; gap: 12px;
+  }
+
+  #question-input {
+    flex: 1; background: var(--bg-bubble-ai); border: 1px solid var(--border);
+    border-radius: var(--radius-input); color: var(--text-primary);
+    font-family: inherit; font-size: 0.9rem; padding: 12px 16px;
+    resize: none; outline: none; line-height: 1.5; max-height: 120px;
+    overflow-y: auto; transition: var(--transition);
+  }
+  #question-input::placeholder { color: var(--text-faint); }
+  #question-input:focus { border-color: var(--accent); }
+
+  #send-btn {
+    width: 42px; height: 42px; border-radius: 50%; border: none;
+    background: var(--accent); color: #fff; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; transition: var(--transition);
+  }
+  #send-btn:hover:not(:disabled) { background: var(--accent-hover); transform: scale(1.05); }
+  #send-btn:disabled { background: var(--text-faint); cursor: not-allowed; transform: none; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ── Sidebar ── -->
+  <aside class="sidebar">
+    <div class="logo">
+      <svg class="logo-icon" viewBox="0 0 38 38" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect width="38" height="38" rx="10" fill="#1f6feb" fill-opacity="0.18"/>
+        <path d="M10 28V12a2 2 0 012-2h10l6 6v12a2 2 0 01-2 2H12a2 2 0 01-2-2z" stroke="#388bfd" stroke-width="1.8" fill="none"/>
+        <path d="M22 10v6h6" stroke="#388bfd" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M14 20h10M14 24h7" stroke="#58a6ff" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+      <div class="logo-text">
+        <h1>RAG Assistant</h1>
+        <p>Powered by Groq</p>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Corpus Controls</div>
+      <button class="btn-sync" id="sync-btn" onclick="syncCorpus()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M23 4v6h-6"/><path d="M1 20v-6h6"/>
+          <path d="M3.51 9a9 9 0 0114.13-3.36L23 10M1 14l5.36 4.36A9 9 0 0020.49 15"/>
+        </svg>
+        Sync Corpus
+      </button>
+      <div class="sync-status" id="sync-status"></div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">About</div>
+      <p class="about-text">
+        Drop PDF files into the <strong>global_corpus/</strong> folder, then click <em>Sync Corpus</em> to index them.<br/><br/>
+        Ask questions below — answers are grounded in your documents with page-level citations.
+      </p>
+    </div>
+  </aside>
+
+  <!-- ── Main Chat ── -->
+  <main class="chat-main">
+    <header class="chat-header">
+      <svg class="chat-header-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>
+      </svg>
+      <div>
+        <h2>Ask your documents</h2>
+        <p>Global corpus &middot; Groq LLM (llama-3.3-70b)</p>
+      </div>
+    </header>
+
+    <div class="messages" id="messages">
+      <!-- Welcome screen -->
+      <div class="welcome" id="welcome">
+        <svg class="welcome-icon" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
+          <path d="M11 8v6M8 11h6"/>
+        </svg>
+        <h2>Ask anything about your documents</h2>
+        <p>Your questions are answered using the indexed PDF corpus with source citations and page numbers.</p>
+        <div class="chips">
+          <button class="chip" onclick="chipClick(this)">What is a binary search tree?</button>
+          <button class="chip" onclick="chipClick(this)">Explain database normalization</button>
+          <button class="chip" onclick="chipClick(this)">What is an algorithm?</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="input-bar">
+      <textarea id="question-input" rows="1" placeholder="Ask a question about your documents…"
+        oninput="autoResize(this); toggleSend()"
+        onkeydown="handleKey(event)"></textarea>
+      <button id="send-btn" disabled onclick="submitQuestion()" title="Send">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+        </svg>
+      </button>
+    </div>
+  </main>
+</div>
+
+<script>
+  const API_BASE = "http://localhost:8000";
+
+  function autoResize(el) {
+    el.style.height = "auto";
+    el.style.height = Math.min(el.scrollHeight, 120) + "px";
+  }
+
+  function toggleSend() {
+    const q = document.getElementById("question-input").value.trim();
+    document.getElementById("send-btn").disabled = q.length === 0;
+  }
+
+  function handleKey(e) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (!document.getElementById("send-btn").disabled) submitQuestion();
+    }
+  }
+
+  function chipClick(btn) {
+    const inp = document.getElementById("question-input");
+    inp.value = btn.textContent;
+    autoResize(inp);
+    toggleSend();
+    submitQuestion();
+  }
+
+  function scrollToBottom() {
+    const m = document.getElementById("messages");
+    m.scrollTop = m.scrollHeight;
+  }
+
+  function hideWelcome() {
+    const w = document.getElementById("welcome");
+    if (w) w.remove();
+  }
+
+  function appendUserBubble(text) {
+    hideWelcome();
+    const row = document.createElement("div");
+    row.className = "msg-row user";
+    row.innerHTML = `
+      <div class="avatar user-av">You</div>
+      <div class="bubble-wrap">
+        <div class="bubble user">${escHtml(text)}</div>
+      </div>`;
+    document.getElementById("messages").appendChild(row);
+    scrollToBottom();
+    return row;
+  }
+
+  function appendTypingIndicator() {
+    const row = document.createElement("div");
+    row.className = "msg-row";
+    row.id = "typing-indicator";
+    row.innerHTML = `
+      <div class="avatar">AI</div>
+      <div class="bubble-wrap">
+        <div class="bubble ai">
+          <div class="typing-dots"><span></span><span></span><span></span></div>
+        </div>
+      </div>`;
+    document.getElementById("messages").appendChild(row);
+    scrollToBottom();
+    return row;
+  }
+
+  function removeTypingIndicator() {
+    const el = document.getElementById("typing-indicator");
+    if (el) el.remove();
+  }
+
+  function appendAiBubble(data) {
+    const confidence = data.confidence || "low";
+    const badgeClass = confidence === "high" ? "high" : "low";
+    const badgeLabel = confidence === "high" ? "High Confidence" : "Low Confidence";
+
+    const row = document.createElement("div");
+    row.className = "msg-row";
+
+    let citationsHtml = "";
+    if (data.citations && data.citations.length > 0) {
+      const cards = data.citations.map(c => {
+        const pageHtml = c.page != null
+          ? `<span class="citation-page">Page ${c.page}</span>` : "";
+        return `
+          <div class="citation-card">
+            <div class="citation-top">
+              <span class="citation-source">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+                  <polyline points="14 2 14 8 20 8"/>
+                </svg>
+                ${escHtml(c.source)}
+              </span>
+              ${pageHtml}
+            </div>
+            <div class="citation-quote">"${escHtml(c.quote)}"</div>
+          </div>`;
+      }).join("");
+      citationsHtml = `
+        <div class="citations">
+          <div class="citations-label">📚 Sources</div>
+          ${cards}
+        </div>`;
+    }
+
+    row.innerHTML = `
+      <div class="avatar">AI</div>
+      <div class="bubble-wrap">
+        <div class="bubble ai">
+          <div class="bubble-header">
+            <span class="bubble-label">Assistant</span>
+            <span class="badge ${badgeClass}">${badgeLabel}</span>
+          </div>
+          ${escHtml(data.answer)}
+        </div>
+        ${citationsHtml}
+      </div>`;
+    document.getElementById("messages").appendChild(row);
+    scrollToBottom();
+  }
+
+  function appendErrorBubble(msg) {
+    const row = document.createElement("div");
+    row.className = "msg-row";
+    row.innerHTML = `
+      <div class="avatar">AI</div>
+      <div class="bubble-wrap">
+        <div class="bubble error">⚠️ ${escHtml(msg)}</div>
+      </div>`;
+    document.getElementById("messages").appendChild(row);
+    scrollToBottom();
+  }
+
+  function escHtml(s) {
+    return String(s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+      .replace(/\n/g, "<br/>");
+  }
+
+  async function submitQuestion() {
+    const inp = document.getElementById("question-input");
+    const question = inp.value.trim();
+    if (!question) return;
+
+    inp.value = "";
+    autoResize(inp);
+    toggleSend();
+
+    appendUserBubble(question);
+    const typingEl = appendTypingIndicator();
+
+    try {
+      const resp = await fetch(`${API_BASE}/ask`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question }),
+      });
+
+      removeTypingIndicator();
+
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({ error: resp.statusText }));
+        appendErrorBubble(err.error || `Server error ${resp.status}`);
+        return;
+      }
+
+      const data = await resp.json();
+      if (data.error) { appendErrorBubble(data.error); return; }
+      appendAiBubble(data);
+    } catch (err) {
+      removeTypingIndicator();
+      appendErrorBubble("Could not reach the server. Is it running on port 8000?");
+    }
+  }
+
+  async function syncCorpus() {
+    const btn = document.getElementById("sync-btn");
+    const status = document.getElementById("sync-status");
+
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner"></span> Syncing…`;
+    status.textContent = "";
+    status.className = "sync-status";
+
+    try {
+      const resp = await fetch(`${API_BASE}/sync`, { method: "POST" });
+      const data = await resp.json();
+
+      if (data.error) {
+        status.textContent = "❌ " + data.error;
+        status.className = "sync-status err";
+      } else {
+        status.textContent =
+          `✅ ${data.indexed} indexed, ${data.skipped_unchanged} skipped, ` +
+          `${data.removed_chunks} removed (${data.pdfs_on_disk} PDFs on disk)`;
+        status.className = "sync-status ok";
+      }
+    } catch {
+      status.textContent = "❌ Server unreachable.";
+      status.className = "sync-status err";
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = `
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M23 4v6h-6"/><path d="M1 20v-6h6"/>
+          <path d="M3.51 9a9 9 0 0114.13-3.36L23 10M1 14l5.36 4.36A9 9 0 0020.49 15"/>
+        </svg>
+        Sync Corpus`;
+    }
+  }
+</script>
+</body>
+</html>
