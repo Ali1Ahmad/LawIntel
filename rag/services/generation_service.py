@@ -62,7 +62,7 @@ def generate_answer(question: str) -> GroundedAnswer:
     Full RAG pipeline:
     1. Retrieve + rerank chunks
     2. Build context and citations
-    3. Call Groq LLM
+    3. Call OpenRouter LLM
     4. Return GroundedAnswer
     """
     # 1. Retrieve
@@ -115,13 +115,15 @@ def generate_answer(question: str) -> GroundedAnswer:
         "- Do not make up information."
     )
 
-    # 5. Call Groq API
+    # 5. Call OpenRouter API
     headers = {
-        "Authorization": f"Bearer {config.GROQ_API_KEY}",
+        "Authorization": f"Bearer {config.OPENROUTER_API_KEY}",
         "Content-Type": "application/json",
+        "HTTP-Referer": "https://lawintel.local",
+        "X-Title": "LawIntel RAG",
     }
     payload = {
-        "model": "llama-3.3-70b-versatile",
+        "model": "x-ai/grok-4.1-fast",
         "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": question},
@@ -132,10 +134,10 @@ def generate_answer(question: str) -> GroundedAnswer:
 
     try:
         response = requests.post(
-            "https://api.groq.com/openai/v1/chat/completions",
+            "https://openrouter.ai/api/v1/chat/completions",
             json=payload,
             headers=headers,
-            timeout=30,
+            timeout=60,
         )
         response.raise_for_status()
         data = response.json()
